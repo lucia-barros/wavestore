@@ -1,0 +1,24 @@
+# Build output
+build/
+build-*/
+*.o
+*.so
+*.a
+
+# Data and generated databases (never commit)
+data/*
+!data/README.md
+*.wsdb
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.parquet
+bench/work/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.hypothesis/
+*.egg-info/
+.venv/

@@ -1,0 +1,9 @@
+# Exact versions used to produce the results in docs/results.md.
+numpy==2.5.3
+pandas==3.0.5
+duckdb==2.0.1
+pyarrow==26.0.1
+wfdb==6.1.0
+pytest==9.1.1
+hypothesis==6.170.32
+matplotlib==3.11.2

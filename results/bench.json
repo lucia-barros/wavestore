@@ -1,0 +1,594 @@
+{
+  "environment": {
+    "date": "2026-12-07",
+    "os": "Linux-6.18.44-fc-v1300-x86_64-with-glibc2.39",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "logical_cpus": 2,
+    "memory_gb": 7.8,
+    "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "build_type": "Release",
+    "c_flags": "-O3 -DNDEBUG",
+    "python": "3.13.18",
+    "sqlite": "3.53.1",
+    "duckdb": "2.0.1",
+    "pyarrow": "26.0.1",
+    "numpy": "2.5.3",
+    "wavestore_pool_mib": 32.0
+  },
+  "repetitions": 5,
+  "queries_per_type": 30,
+  "query_types": {
+    "read 10 s": {
+      "kind": "read",
+      "length": 3600,
+      "window": null
+    },
+    "read 1 min": {
+      "kind": "read",
+      "length": 21600,
+      "window": null
+    },
+    "read 10 min": {
+      "kind": "read",
+      "length": 216000,
+      "window": null
+    },
+    "1 s windows over 10 min": {
+      "kind": "window",
+      "length": 216000,
+      "window": 360
+    },
+    "1 min windows over a record": {
+      "kind": "window",
+      "length": null,
+      "window": 21600
+    },
+    "whole-record summary": {
+      "kind": "summary",
+      "length": null,
+      "window": null
+    }
+  },
+  "datasets": [
+    {
+      "name": "real-mitdb (1 record)",
+      "series": 2,
+      "samples": 1300000,
+      "storage_bytes": {
+        "WaveStore": 1343488,
+        "SQLite": 17821696,
+        "DuckDB": 1847296,
+        "Parquet (zstd)": 3210896,
+        "Parquet (zstd), values only": 1363305,
+        "raw int16": 2600000,
+        "PhysioNet format 212": 1950000
+      },
+      "load_s": {
+        "WaveStore": 0.016906887000004645,
+        "SQLite": 0.9251837229999182,
+        "DuckDB": 0.08447945999978401
+      },
+      "latency": {
+        "WaveStore": {
+          "read 10 s": {
+            "median_ms": 0.076454,
+            "p25_ms": 0.044481,
+            "p75_ms": 0.077764,
+            "n": 150
+          },
+          "read 1 min": {
+            "median_ms": 0.150754,
+            "p25_ms": 0.14665775,
+            "p75_ms": 0.15633575,
+            "n": 150
+          },
+          "read 10 min": {
+            "median_ms": 1.0644195,
+            "p25_ms": 1.0490975,
+            "p75_ms": 1.13248825,
+            "n": 150
+          },
+          "1 s windows over 10 min": {
+            "median_ms": 1.4500135,
+            "p25_ms": 1.4215385,
+            "p75_ms": 1.8194180000000002,
+            "n": 150
+          },
+          "1 min windows over a record": {
+            "median_ms": 1.5877905,
+            "p25_ms": 1.5723072500000002,
+            "p75_ms": 1.60630125,
+            "n": 150
+          },
+          "whole-record summary": {
+            "median_ms": 0.0054075,
+            "p25_ms": 0.005282,
+            "p75_ms": 0.005601500000000001,
+            "n": 150
+          }
+        },
+        "SQLite": {
+          "read 10 s": {
+            "median_ms": 0.9253355000000001,
+            "p25_ms": 0.92127275,
+            "p75_ms": 0.9412355,
+            "n": 150
+          },
+          "read 1 min": {
+            "median_ms": 6.030922,
+            "p25_ms": 6.00089425,
+            "p75_ms": 6.10733425,
+            "n": 150
+          },
+          "read 10 min": {
+            "median_ms": 65.21727899999999,
+            "p25_ms": 63.53938275,
+            "p75_ms": 67.41661174999999,
+            "n": 150
+          },
+          "1 s windows over 10 min": {
+            "median_ms": 35.1390245,
+            "p25_ms": 34.89987875,
+            "p75_ms": 35.7479615,
+            "n": 150
+          },
+          "1 min windows over a record": {
+            "median_ms": 104.721126,
+            "p25_ms": 103.52138175,
+            "p75_ms": 107.65434024999999,
+            "n": 150
+          },
+          "whole-record summary": {
+            "median_ms": 38.0954445,
+            "p25_ms": 37.81807875,
+            "p75_ms": 38.90781425,
+            "n": 150
+          }
+        },
+        "DuckDB": {
+          "read 10 s": {
+            "median_ms": 0.998889,
+            "p25_ms": 0.97190075,
+            "p75_ms": 1.0341589999999998,
+            "n": 150
+          },
+          "read 1 min": {
+            "median_ms": 1.1427429999999998,
+            "p25_ms": 1.0958809999999999,
+            "p75_ms": 1.2064987500000002,
+            "n": 150
+          },
+          "read 10 min": {
+            "median_ms": 4.294753,
+            "p25_ms": 3.8216575,
+            "p75_ms": 5.011128,
+            "n": 150
+          },
+          "1 s windows over 10 min": {
+            "median_ms": 2.4656184999999997,
+            "p25_ms": 2.405762,
+            "p75_ms": 3.00025625,
+            "n": 150
+          },
+          "1 min windows over a record": {
+            "median_ms": 3.057642,
+            "p25_ms": 2.9897644999999997,
+            "p75_ms": 3.237464,
+            "n": 150
+          },
+          "whole-record summary": {
+            "median_ms": 1.124409,
+            "p25_ms": 1.0585437500000001,
+            "p75_ms": 1.1639995,
+            "n": 150
+          }
+        }
+      },
+      "cold_io": {
+        "read 10 s": {
+          "measured_mean": 2.6,
+          "model_mean": 2.6,
+          "extra_min": 0,
+          "extra_max": 0,
+          "n": 30
+        },
+        "read 1 min": {
+          "measured_mean": 4.766666666666667,
+          "model_mean": 4.766666666666667,
+          "extra_min": 0,
+          "extra_max": 0,
+          "n": 30
+        },
+        "read 10 min": {
+          "measured_mean": 28.533333333333335,
+          "model_mean": 28.533333333333335,
+          "extra_min": 0,
+          "extra_max": 0,
+          "n": 30
+        },
+        "1 s windows over 10 min": {
+          "measured_mean": 28.6,
+          "model_mean": 28.6,
+          "extra_min": 0,
+          "extra_max": 0,
+          "n": 30
+        },
+        "1 min windows over a record": {
+          "measured_mean": 31.0,
+          "model_mean": 31.0,
+          "extra_min": 0,
+          "extra_max": 0,
+          "n": 30
+        },
+        "whole-record summary": {
+          "measured_mean": 1.0,
+          "model_mean": 1.0,
+          "extra_min": 0,
+          "extra_max": 0,
+          "n": 30
+        }
+      },
+      "tree_height": 1
+    },
+    {
+      "name": "synth-24",
+      "series": 24,
+      "samples": 15600000,
+      "storage_bytes": {
+        "WaveStore": 16089088,
+        "SQLite": 230219776,
+        "DuckDB": 19148800,
+        "Parquet (zstd)": 36517581,
+        "Parquet (zstd), values only": 16405359,
+        "raw int16": 31200000,
+        "PhysioNet format 212": 23400000
+      },
+      "load_s": {
+        "WaveStore": 0.11091929300027914,
+        "SQLite": 10.901963496000008,
+        "DuckDB": 0.6425337530004072
+      },
+      "latency": {
+        "WaveStore": {
+          "read 10 s": {
+            "median_ms": 0.04596,
+            "p25_ms": 0.04140825,
+            "p75_ms": 0.07743625,
+            "n": 150
+          },
+          "read 1 min": {
+            "median_ms": 0.15024349999999997,
+            "p25_ms": 0.13011250000000002,
+            "p75_ms": 0.155895,
+            "n": 150
+          },
+          "read 10 min": {
+            "median_ms": 1.065698,
+            "p25_ms": 1.0469190000000002,
+            "p75_ms": 1.087337,
+            "n": 150
+          },
+          "1 s windows over 10 min": {
+            "median_ms": 1.4400635,
+            "p25_ms": 1.42221025,
+            "p75_ms": 1.45473725,
+            "n": 150
+          },
+          "1 min windows over a record": {
+            "median_ms": 1.592577,
+            "p25_ms": 1.57635975,
+            "p75_ms": 1.612724,
+            "n": 150
+          },
+          "whole-record summary": {
+            "median_ms": 0.005368,
+            "p25_ms": 0.005261,
+            "p75_ms": 0.005549,
+            "n": 150
+          }
+        },
+        "SQLite": {
+          "read 10 s": {
+            "median_ms": 0.9264005,
+            "p25_ms": 0.91992375,
+            "p75_ms": 0.9491572500000001,
+            "n": 150
+          },
+          "read 1 min": {
+            "median_ms": 5.7987295,
+            "p25_ms": 5.71865325,
+            "p75_ms": 5.9070675,
+            "n": 150
+          },
+          "read 10 min": {
+            "median_ms": 65.9627065,
+            "p25_ms": 64.58828,
+            "p75_ms": 68.19055125,
+            "n": 150
+          },
+          "1 s windows over 10 min": {
+            "median_ms": 36.7847615,
+            "p25_ms": 36.2169475,
+            "p75_ms": 38.3580245,
+            "n": 150
+          },
+          "1 min windows over a record": {
+            "median_ms": 108.525497,
+            "p25_ms": 107.71158274999999,
+            "p75_ms": 111.062217,
+            "n": 150
+          },
+          "whole-record summary": {
+            "median_ms": 43.882766000000004,
+            "p25_ms": 43.394889750000004,
+            "p75_ms": 45.8370495,
+            "n": 150
+          }
+        },
+        "DuckDB": {
+          "read 10 s": {
+            "median_ms": 1.4113769999999999,
+            "p25_ms": 1.18550475,
+            "p75_ms": 1.5698685000000001,
+            "n": 150
+          },
+          "read 1 min": {
+            "median_ms": 1.5921175,
+            "p25_ms": 1.2901310000000001,
+            "p75_ms": 1.879504,
+            "n": 150
+          },
+          "read 10 min": {
+            "median_ms": 3.5817215,
+            "p25_ms": 3.3328100000000003,
+            "p75_ms": 4.29365775,
+            "n": 150
+          },
+          "1 s windows over 10 min": {
+            "median_ms": 3.1909715,
+            "p25_ms": 2.780942,
+            "p75_ms": 3.64996325,
+            "n": 150
+          },
+          "1 min windows over a record": {
+            "median_ms": 3.1838625,
+            "p25_ms": 3.1306987499999996,
+            "p75_ms": 3.2665025,
+            "n": 150
+          },
+          "whole-record summary": {
+            "median_ms": 1.2401345,
+            "p25_ms": 1.2010800000000001,
+            "p75_ms": 1.28519675,
+            "n": 150
+          }
+        }
+      },
+      "cold_io": {
+        "read 10 s": {
+          "measured_mean": 3.4,
+          "model_mean": 3.4,
+          "extra_min": 0,
+          "extra_max": 0,
+          "n": 30
+        },
+        "read 1 min": {
+          "measured_mean": 5.733333333333333,
+          "model_mean": 5.7,
+          "extra_min": 0,
+          "extra_max": 1,
+          "n": 30
+        },
+        "read 10 min": {
+          "measured_mean": 29.833333333333332,
+          "model_mean": 29.666666666666668,
+          "extra_min": 0,
+          "extra_max": 1,
+          "n": 30
+        },
+        "1 s windows over 10 min": {
+          "measured_mean": 29.966666666666665,
+          "model_mean": 29.733333333333334,
+          "extra_min": 0,
+          "extra_max": 1,
+          "n": 30
+        },
+        "1 min windows over a record": {
+          "measured_mean": 32.7,
+          "model_mean": 32.0,
+          "extra_min": 0,
+          "extra_max": 1,
+          "n": 30
+        },
+        "whole-record summary": {
+          "measured_mean": 2.566666666666667,
+          "model_mean": 2.0,
+          "extra_min": 0,
+          "extra_max": 1,
+          "n": 30
+        }
+      },
+      "tree_height": 2
+    },
+    {
+      "name": "synth-96",
+      "series": 96,
+      "samples": 62400000,
+      "storage_bytes": {
+        "WaveStore": 64323584,
+        "SQLite": 925331456,
+        "DuckDB": 75771904,
+        "Parquet (zstd)": 145440950,
+        "Parquet (zstd), values only": 65605599,
+        "raw int16": 124800000,
+        "PhysioNet format 212": 93600000
+      },
+      "load_s": {
+        "WaveStore": 0.48938484800009974,
+        "SQLite": 44.975617414000226,
+        "DuckDB": 2.497730502000195
+      },
+      "latency": {
+        "WaveStore": {
+          "read 10 s": {
+            "median_ms": 0.067601,
+            "p25_ms": 0.04238825,
+            "p75_ms": 0.07852425,
+            "n": 150
+          },
+          "read 1 min": {
+            "median_ms": 0.1504,
+            "p25_ms": 0.12023275,
+            "p75_ms": 0.1564605,
+            "n": 150
+          },
+          "read 10 min": {
+            "median_ms": 1.067793,
+            "p25_ms": 1.046269,
+            "p75_ms": 1.08901175,
+            "n": 150
+          },
+          "1 s windows over 10 min": {
+            "median_ms": 1.439333,
+            "p25_ms": 1.4199905,
+            "p75_ms": 1.46881225,
+            "n": 150
+          },
+          "1 min windows over a record": {
+            "median_ms": 1.6067295000000001,
+            "p25_ms": 1.583924,
+            "p75_ms": 1.678906,
+            "n": 150
+          },
+          "whole-record summary": {
+            "median_ms": 0.005578,
+            "p25_ms": 0.0053855,
+            "p75_ms": 0.005844,
+            "n": 150
+          }
+        },
+        "SQLite": {
+          "read 10 s": {
+            "median_ms": 0.9385155000000001,
+            "p25_ms": 0.91392975,
+            "p75_ms": 1.0153645,
+            "n": 150
+          },
+          "read 1 min": {
+            "median_ms": 6.009278,
+            "p25_ms": 5.967486,
+            "p75_ms": 6.170904999999999,
+            "n": 150
+          },
+          "read 10 min": {
+            "median_ms": 64.9202685,
+            "p25_ms": 63.812922,
+            "p75_ms": 66.79258250000001,
+            "n": 150
+          },
+          "1 s windows over 10 min": {
+            "median_ms": 36.383469,
+            "p25_ms": 36.025029499999995,
+            "p75_ms": 37.073914,
+            "n": 150
+          },
+          "1 min windows over a record": {
+            "median_ms": 108.252692,
+            "p25_ms": 107.0056375,
+            "p75_ms": 111.45971800000001,
+            "n": 150
+          },
+          "whole-record summary": {
+            "median_ms": 43.5751475,
+            "p25_ms": 43.1664005,
+            "p75_ms": 44.6979895,
+            "n": 150
+          }
+        },
+        "DuckDB": {
+          "read 10 s": {
+            "median_ms": 1.2401325,
+            "p25_ms": 1.15351175,
+            "p75_ms": 1.34543075,
+            "n": 150
+          },
+          "read 1 min": {
+            "median_ms": 1.5538495,
+            "p25_ms": 1.48245425,
+            "p75_ms": 1.6776647500000001,
+            "n": 150
+          },
+          "read 10 min": {
+            "median_ms": 3.694454,
+            "p25_ms": 3.52615225,
+            "p75_ms": 3.8871065000000002,
+            "n": 150
+          },
+          "1 s windows over 10 min": {
+            "median_ms": 2.7503545000000003,
+            "p25_ms": 2.64665225,
+            "p75_ms": 2.88494525,
+            "n": 150
+          },
+          "1 min windows over a record": {
+            "median_ms": 3.7524509999999998,
+            "p25_ms": 3.49588175,
+            "p75_ms": 3.93853525,
+            "n": 150
+          },
+          "whole-record summary": {
+            "median_ms": 1.05584,
+            "p25_ms": 1.017107,
+            "p75_ms": 1.114983,
+            "n": 150
+          }
+        }
+      },
+      "cold_io": {
+        "read 10 s": {
+          "measured_mean": 3.5,
+          "model_mean": 3.5,
+          "extra_min": 0,
+          "extra_max": 0,
+          "n": 30
+        },
+        "read 1 min": {
+          "measured_mean": 5.6,
+          "model_mean": 5.6,
+          "extra_min": 0,
+          "extra_max": 0,
+          "n": 30
+        },
+        "read 10 min": {
+          "measured_mean": 30.0,
+          "model_mean": 29.766666666666666,
+          "extra_min": 0,
+          "extra_max": 1,
+          "n": 30
+        },
+        "1 s windows over 10 min": {
+          "measured_mean": 29.833333333333332,
+          "model_mean": 29.7,
+          "extra_min": 0,
+          "extra_max": 1,
+          "n": 30
+        },
+        "1 min windows over a record": {
+          "measured_mean": 32.86666666666667,
+          "model_mean": 32.0,
+          "extra_min": 0,
+          "extra_max": 1,
+          "n": 30
+        },
+        "whole-record summary": {
+          "measured_mean": 2.7333333333333334,
+          "model_mean": 2.0,
+          "extra_min": 0,
+          "extra_max": 1,
+          "n": 30
+        }
+      },
+      "tree_height": 2
+    }
+  ]
+}

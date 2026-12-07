@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check clang-format
+        run: |
+          clang-format --version
+          find src include tests/c -name '*.[ch]' -print0 | xargs -0 clang-format --dry-run --Werror
+
+  sanitizers:
+    name: ${{ matrix.cc }} + ASan/UBSan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_BUILD_TYPE=Debug -DWS_SANITIZE=ON
+      - name: Build
+        run: cmake --build build -j
+      - name: C tests
+        run: ctest --test-dir build --output-on-failure
+
+  valgrind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
+      - name: Build (Debug, no sanitizers)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build -j
+      - name: C tests under Valgrind
+        run: |
+          for t in build/test_*; do
+            echo "== $t"
+            valgrind --error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect -q "$t"
+          done
+
+  python:
+    name: Python binding + differential tests vs DuckDB
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build shared library
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWS_BUILD_TESTS=OFF
+          cmake --build build -j
+      - name: Install pinned dependencies
+        run: pip install -r requirements.txt
+      - name: Tests (real-data test is skipped when data/mitdb is absent)
+        run: python -m pytest -q
