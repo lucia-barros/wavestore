@@ -23,6 +23,13 @@ jobs:
         cc: [gcc, clang]
     steps:
       - uses: actions/checkout@v4
+      # Ubuntu ships clang's sanitizer runtime (libclang_rt.asan*) in a
+      # separate package; without it linking with -fsanitize=address fails.
+      - name: Install clang sanitizer runtime
+        if: matrix.cc == 'clang'
+        run: |
+          v=$(clang -dumpversion | cut -d. -f1)
+          sudo apt-get update && sudo apt-get install -y "libclang-rt-$v-dev"
       - name: Configure
         run: cmake -S . -B build -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_BUILD_TYPE=Debug -DWS_SANITIZE=ON
       - name: Build
