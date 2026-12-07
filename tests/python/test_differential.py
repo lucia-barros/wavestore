@@ -170,3 +170,12 @@ def test_answers_survive_close_and_reopen(loaded, tmp_path):
                 a, b = random_query(rng, x.size)
                 a, b = max(a, 0), max(b, 0)
                 assert np.array_equal(db.read(sid, a, b), x[min(a, x.size) : min(b, x.size)])
+
+
+def test_negative_indices_are_rejected(loaded):
+    db, _, _, ids = loaded
+    sid = ids["ecg_a"]
+    with pytest.raises(ValueError):
+        db.read(sid, -1, 10)
+    with pytest.raises(ValueError):
+        db.window_agg(sid, 0, -5, 360)

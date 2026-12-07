@@ -129,6 +129,13 @@ def _i32_ptr(a: np.ndarray):
     return a.ctypes.data_as(_I32P)
 
 
+def _check_range(start: int, end: int) -> None:
+    # ctypes silently wraps a negative int passed as uint64_t into a huge
+    # index, which would turn a caller's mistake into an empty result.
+    if start < 0 or end < 0:
+        raise ValueError(f"sample indices must be non-negative, got start={start}, end={end}")
+
+
 class Database:
     """A WaveStore database file. Use as a context manager or call close()."""
 
@@ -187,6 +194,7 @@ class Database:
         _check(self._lib.ws_append(self._db, sid, _i32_ptr(a), a.size), "ws_append")
 
     def read(self, sid: int, start: int, end: int) -> np.ndarray:
+        _check_range(start, end)
         n_total = self.series_info(sid)["n_samples"]
         lo, hi = min(start, n_total), min(end, n_total)
         out = np.empty(max(hi - lo, 0), dtype=np.int32)
@@ -196,6 +204,7 @@ class Database:
 
     def window_agg(self, sid: int, start: int, end: int, window: int) -> np.ndarray:
         """Returns a structured array with fields count, min, max, sum."""
+        _check_range(start, end)
         n_total = self.series_info(sid)["n_samples"]
         lo, hi = min(start, n_total), min(end, n_total)
         nwin = (hi - lo + window - 1) // window if hi > lo and window > 0 else 0
