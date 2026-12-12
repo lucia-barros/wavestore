@@ -26,6 +26,8 @@ The range is cut into windows of `window` samples and each gets count, min, max 
 
 **Example**: one-minute windows (21,600 samples) over a 30-minute record stored in blocks of about 8,000 samples. Each window boundary cuts at most one block, so about 31 blocks are decoded instead of 82.
 
+Decoded samples are aggregated one window segment at a time: min, max and sum of the samples a window takes from a block are computed in local variables and merged into the window's result once. The inner loop then touches no memory except the samples, and the compiler can vectorise it.
+
 ### Whole-series summary
 
 Walks the leaf entries of one series and adds up their summaries: no data page is read at all.

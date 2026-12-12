@@ -169,6 +169,7 @@ ws_status ws_bp_fetch(ws_bufpool *bp, ws_page_id id, uint8_t **data) {
     fr->valid = 1;
     fr->dirty = 0;
     fr->ref = 1;
+    fr->checked = 0; /* bytes just came from the file */
     table_insert(bp, id, (int32_t)f);
     bp->pinned++;
     bp->misses++;
@@ -194,6 +195,7 @@ ws_status ws_bp_new_page(ws_bufpool *bp, ws_page_id *id, uint8_t **data) {
     fr->valid = 1;
     fr->dirty = 1; /* must reach the file even if the caller writes nothing */
     fr->ref = 1;
+    fr->checked = 1; /* created in memory, nothing to verify */
     table_insert(bp, new_id, (int32_t)f);
     bp->pinned++;
     *id = new_id;
@@ -213,6 +215,18 @@ ws_status ws_bp_unpin(ws_bufpool *bp, ws_page_id id, int dirty) {
         bp->frames[f].dirty = 1;
     }
     return WS_OK;
+}
+
+int ws_bp_is_checked(const ws_bufpool *bp, ws_page_id id) {
+    int32_t f = table_find(bp, id);
+    return f >= 0 && bp->frames[f].checked;
+}
+
+void ws_bp_set_checked(ws_bufpool *bp, ws_page_id id) {
+    int32_t f = table_find(bp, id);
+    if (f >= 0) {
+        bp->frames[f].checked = 1;
+    }
 }
 
 size_t ws_bp_unpinned_frames(const ws_bufpool *bp) {

@@ -16,7 +16,10 @@ If the page is already in a frame it is a **hit** (no I/O). Otherwise it is a **
 
 A hash table maps page ids to frames (linear probing; deletions shift later entries back instead of leaving tombstones).
 
-The pool also counts its pinned frames (`ws_bp_unpinned_frames`): the B+ tree uses that count to refuse an insert up front when fewer than two frames are free, instead of failing half-way through a split.
+Two small pieces of bookkeeping serve the layers above:
+
+- **Pinned-frame count** (`ws_bp_unpinned_frames`): the B+ tree uses it to refuse an insert up front when fewer than two frames are free, instead of failing half-way through a split.
+- **"Checked" flag** (`ws_bp_is_checked`, `ws_bp_set_checked`): cleared whenever a page is loaded from the file, set for pages created in memory. The database layer sets it after verifying a data page's CRC, so the CRC is computed once per load and not on every hit.
 
 ## Clock: which frame to reuse
 
@@ -49,4 +52,4 @@ A hit is O(1) (hash lookup). A miss costs one page read plus at most two sweeps 
 
 ## How it is tested
 
-Hits and misses are counted; pinned frames are proven to survive; a dirty page is checked on disk after eviction; and a stress test performs 200,000 random reads, writes and long-held pins over 300 pages with 16 frames, comparing every page with a shadow copy in memory and finally with the file.
+Hits and misses are counted; pinned frames are proven to survive; the pinned-frame count and the "checked" flag are followed through pins, hits, evictions and reloads; a dirty page is checked on disk after eviction; and a stress test performs 200,000 random reads, writes and long-held pins over 300 pages with 16 frames, comparing every page with a shadow copy in memory and finally with the file.

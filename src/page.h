@@ -122,4 +122,11 @@ void ws_data_page_write(uint8_t *page, uint32_t series, uint64_t start, uint32_t
  */
 ws_status ws_data_page_read(const uint8_t *page, ws_data_header *hdr);
 
+/*
+ * Like ws_data_page_read but without the CRC, for a page whose CRC was
+ * already verified when it was read from the file (see ws_bp_is_checked).
+ * Type and lengths are still checked, so a bad header is never trusted.
+ */
+ws_status ws_data_page_parse(const uint8_t *page, ws_data_header *hdr);
+
 #endif /* WAVESTORE_PAGE_H */

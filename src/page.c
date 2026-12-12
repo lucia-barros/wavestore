@@ -65,7 +65,7 @@ void ws_data_page_write(uint8_t *page, uint32_t series, uint64_t start, uint32_t
     memcpy(page + WS_DP_PAYLOAD, payload, payload_len);
 }
 
-ws_status ws_data_page_read(const uint8_t *page, ws_data_header *hdr) {
+ws_status ws_data_page_parse(const uint8_t *page, ws_data_header *hdr) {
     if (page[WS_DP_TYPE] != WS_PAGE_DATA) {
         return WS_ERR_CORRUPT;
     }
@@ -78,8 +78,13 @@ ws_status ws_data_page_read(const uint8_t *page, ws_data_header *hdr) {
         return WS_ERR_CORRUPT;
     }
     hdr->payload = page + WS_DP_PAYLOAD;
-    if (ws_crc32(hdr->payload, hdr->payload_len) != ws_get_u32(page + WS_DP_CRC)) {
-        return WS_ERR_CORRUPT;
-    }
     return WS_OK;
+}
+
+ws_status ws_data_page_read(const uint8_t *page, ws_data_header *hdr) {
+    ws_status st = ws_data_page_parse(page, hdr);
+    if (st == WS_OK && ws_crc32(hdr->payload, hdr->payload_len) != ws_get_u32(page + WS_DP_CRC)) {
+        st = WS_ERR_CORRUPT;
+    }
+    return st;
 }

@@ -428,8 +428,14 @@ static ws_status decode_block(ws_db *db, const ws_leaf_entry *e, int32_t *out) {
     if (st != WS_OK) {
         return st;
     }
+    /* The CRC is verified once, when the page comes from the file; a page
+     * that is still cached was either verified then or written by us. */
     ws_data_header h;
-    st = ws_data_page_read(page, &h);
+    int checked = ws_bp_is_checked(&db->bp, e->page);
+    st = checked ? ws_data_page_parse(page, &h) : ws_data_page_read(page, &h);
+    if (st == WS_OK && !checked) {
+        ws_bp_set_checked(&db->bp, e->page);
+    }
     if (st == WS_OK &&
         (h.series != e->key.series || h.start != e->key.start || h.count != e->count)) {
         st = WS_ERR_CORRUPT; /* the index and the page must describe the same block */
@@ -555,18 +561,34 @@ static void agg_finish(ws_agg_t *a) {
     }
 }
 
-/* Adds samples x[0..n), whose first sample has index `first`, to the windows. */
+/*
+ * Adds samples x[0..n), whose first sample has index `first`, to the windows.
+ * Each window's share of the run is reduced in local variables first and then
+ * merged into out[w] once, so the inner loop does not store to memory on every
+ * sample and the compiler can vectorise it.
+ */
 static void add_run(ws_agg_t *out, uint64_t start, uint64_t window, uint64_t first,
                     const int32_t *x, uint64_t n) {
     uint64_t w = (first - start) / window;
     uint64_t left_in_window = window - (first - start) % window;
-    for (uint64_t i = 0; i < n; i++) {
-        if (left_in_window == 0) {
-            w++;
-            left_in_window = window;
+    uint64_t i = 0;
+    while (i < n) {
+        uint64_t m = n - i < left_in_window ? n - i : left_in_window;
+        int32_t mn = x[i], mx = x[i];
+        int64_t sum = 0;
+        for (uint64_t j = i; j < i + m; j++) {
+            mn = x[j] < mn ? x[j] : mn;
+            mx = x[j] > mx ? x[j] : mx;
+            sum += x[j];
         }
-        agg_add_sample(&out[w], x[i]);
-        left_in_window--;
+        ws_agg_t *a = &out[w];
+        a->count += m;
+        a->min = mn < a->min ? mn : a->min;
+        a->max = mx > a->max ? mx : a->max;
+        a->sum += sum;
+        i += m;
+        w++;
+        left_in_window = window;
     }
 }
 

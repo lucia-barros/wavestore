@@ -302,6 +302,10 @@ static void test_detects_corrupted_data_page(void) {
     int32_t *buf = malloc(20000 * sizeof *buf);
     size_t got;
     TEST_ASSERT_EQUAL_INT(WS_ERR_CORRUPT, ws_read(db, id, 0, 20000, buf, 20000, &got));
+    /* The bad page is now cached; a failed CRC must not mark it as checked. */
+    TEST_ASSERT_EQUAL_INT(WS_ERR_CORRUPT, ws_read(db, id, 0, 20000, buf, 20000, &got));
+    ws_agg_t w[1]; /* a window that cuts the first block must decode it */
+    TEST_ASSERT_EQUAL_INT(WS_ERR_CORRUPT, ws_window_agg(db, id, 0, 100, 1000, w, 1, &got));
     TEST_ASSERT_EQUAL_INT(WS_OK, ws_close(db));
     free(buf);
     free(x);
