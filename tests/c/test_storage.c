@@ -294,6 +294,42 @@ static void test_bufpool_new_page_and_drop_all(void) {
     ws_pager_close(&p);
 }
 
+/* The "checked" flag and the pinned-frame count follow the frame's life. */
+static void test_bufpool_checked_flag_and_pin_count(void) {
+    ws_pager p;
+    make_file(&p, 6);
+    ws_bufpool bp;
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_bp_init(&bp, &p, 2));
+    TEST_ASSERT_EQUAL_size_t(2, ws_bp_unpinned_frames(&bp));
+    uint8_t *d;
+    ws_page_id fresh;
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_bp_new_page(&bp, &fresh, &d));
+    TEST_ASSERT_TRUE(ws_bp_is_checked(&bp, fresh)); /* created in memory */
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_bp_fetch(&bp, 1, &d));
+    TEST_ASSERT_FALSE(ws_bp_is_checked(&bp, 1)); /* came from the file */
+    TEST_ASSERT_EQUAL_size_t(0, ws_bp_unpinned_frames(&bp));
+    ws_bp_set_checked(&bp, 1);
+    TEST_ASSERT_TRUE(ws_bp_is_checked(&bp, 1));
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_bp_fetch(&bp, 1, &d)); /* second pin, same frame */
+    TEST_ASSERT_EQUAL_size_t(0, ws_bp_unpinned_frames(&bp));
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_bp_unpin(&bp, 1, 0));
+    TEST_ASSERT_EQUAL_size_t(0, ws_bp_unpinned_frames(&bp));
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_bp_unpin(&bp, 1, 0));
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_bp_unpin(&bp, fresh, 1));
+    TEST_ASSERT_EQUAL_size_t(2, ws_bp_unpinned_frames(&bp));
+    TEST_ASSERT_TRUE(ws_bp_is_checked(&bp, 1)); /* a hit keeps the flag */
+    fetch_unpin(&bp, 1);
+    TEST_ASSERT_TRUE(ws_bp_is_checked(&bp, 1));
+    fetch_unpin(&bp, 2); /* evicts one page, then the other */
+    fetch_unpin(&bp, 3);
+    TEST_ASSERT_FALSE(resident(&bp, 1));
+    TEST_ASSERT_FALSE(ws_bp_is_checked(&bp, 1)); /* not resident */
+    fetch_unpin(&bp, 1); /* reloaded from the file: must be verified again */
+    TEST_ASSERT_FALSE(ws_bp_is_checked(&bp, 1));
+    ws_bp_destroy(&bp);
+    ws_pager_close(&p);
+}
+
 /*
  * Stress test: random reads, writes and long-held pins over 300 pages with
  * 16 frames, checked against an in-memory shadow copy of every page.
@@ -372,6 +408,7 @@ int main(void) {
     RUN_TEST(test_bufpool_never_evicts_pinned_pages);
     RUN_TEST(test_bufpool_writes_back_dirty_victims);
     RUN_TEST(test_bufpool_new_page_and_drop_all);
+    RUN_TEST(test_bufpool_checked_flag_and_pin_count);
     RUN_TEST(test_bufpool_stress_against_shadow);
     return UNITY_END();
 }

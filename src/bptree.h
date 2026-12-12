@@ -73,7 +73,17 @@ int ws_key_cmp(ws_key a, ws_key b);
 ws_status ws_bpt_init(ws_bptree *t, ws_bufpool *bp, ws_page_id root, uint32_t height,
                       uint32_t leaf_cap, uint32_t internal_cap);
 
-/* Inserts an entry. Returns WS_ERR_EXISTS if the key is already present. */
+/*
+ * Inserts an entry. Returns WS_ERR_EXISTS if the key is already present.
+ *
+ * An insert holds at most two pins at a time (the node being split and its
+ * new sibling) and releases both before moving up a level. It therefore
+ * checks first that at least two frames are unpinned and otherwise returns
+ * WS_ERR_POOL_FULL with the tree unchanged; past that check a full pool cannot
+ * interrupt a split half-way. An I/O error from the pager can still stop an
+ * insert after a lower level was split, leaving the tree inconsistent: there
+ * is no write-ahead log (docs/design.md, out of scope).
+ */
 ws_status ws_bpt_insert(ws_bptree *t, const ws_leaf_entry *e);
 
 /*

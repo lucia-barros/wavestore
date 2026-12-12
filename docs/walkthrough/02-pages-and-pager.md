@@ -25,7 +25,7 @@ Page types: page 0 is the **meta page** (magic `WAVESTOR`, format version, root 
 ## Key invariants
 
 - **Byte order is part of the format.** Every integer is written byte by byte in little-endian order with `ws_put_u32` and friends. No `struct` is ever copied onto a page, because compilers add padding and machines differ in byte order.
-- **Integrity**: a data page is accepted only if its type is right, its lengths are within limits and its CRC-32 matches. Flipping a single bit makes `ws_data_page_read` return `WS_ERR_CORRUPT`.
+- **Integrity**: a data page is accepted only if its type is right, its lengths are within limits and its CRC-32 matches. Flipping a single bit makes `ws_data_page_read` return `WS_ERR_CORRUPT`. The CRC is verified once each time the page is read from the file, not on every cache hit: computing it over 8 KiB costs about 17 µs, more than decoding the page, so checking it on every access made warm reads several times slower. The buffer pool remembers per frame whether the check was done (see the next walkthrough); header and length checks still run on every access.
 - **Whole pages only**: the file size is always a multiple of 8192; anything else is rejected with `WS_ERR_FORMAT` when opening.
 
 ## Worked example

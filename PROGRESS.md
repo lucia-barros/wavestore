@@ -35,7 +35,17 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && pyth
 - README: the Development note no longer says the step-by-step history is in the Git log.
 - Benchmarks regenerated on all 48 MIT-BIH records; the results renderer now lists every query where another engine was faster and derives the short-query overhead figure from the data.
 
+## Robustness and performance pass (2026-12-12)
+
+- **B+ tree inserts fail before changing anything when the pool is short.** An insert holds at most two pins per level, so it now checks up front that two frames are unpinned (new `ws_bp_unpinned_frames`). Before, a caller that had pinned the target leaf could get a leaf split followed by a failed parent split, leaving an unreachable leaf; `test_full_pool_leaves_tree_unchanged` reproduces that corruption without the check.
+- **Sticky write-error state.** After `WS_ERR_IO` or `WS_ERR_CORRUPT` from a write, every later write returns that error and `ws_close` does not rewrite the meta page. Tested with a real `pwrite` failure via `RLIMIT_FSIZE`.
+- **Data-page CRC verified once per load, not on every cache hit** (per-frame "checked" flag in the buffer pool). CRC-32 over 8 KiB took about 17 µs, more than decoding the page.
+- **Decoder fast path** for one-byte varints, and **window aggregation** that reduces each window segment in local variables.
+- Measured on MIT-BIH record 100 with a warm cache (release build, this container): read 10 min 1.11 -> 0.24 ms; 1 s windows over 10 min 1.43 -> 0.29 ms; 1 min windows over the record 1.58 -> 0.43 ms. The published benchmark numbers in README.md and docs/results.md predate this pass until the full benchmark workflow is run again.
+- The benchmark workflow now also pushes its results to a `bench-results-<run id>` branch, so they can be reviewed and merged without downloading the artifact.
+- README: CI badge; the Development note describes the project as built by Lucía together with Claude Code.
+
 ## Next steps
 
-1. Lucía reviews the code; then add "reviewed by Lucía" to the Development note in README.md.
-2. Possible extensions, in order of value: faster window aggregation for windows that cut through blocks (the one query type where DuckDB wins), right-biased leaf splits for append-only data, cold-cache latency measurements, a write-ahead log.
+1. Run `Benchmark on full MIT-BIH` again after this pass and merge its results branch.
+2. Possible extensions, in order of value: right-biased leaf splits for append-only data, cold-cache latency measurements, a write-ahead log.

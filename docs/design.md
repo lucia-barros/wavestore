@@ -109,7 +109,7 @@ Clock instead of exact LRU: same second-chance behaviour as LRU in practice, con
 
 Each series keeps an in-memory tail of samples not yet written in a block. `ws_append` adds to the tail; whenever the tail holds more samples than fit in one page, a full block is encoded, written to a new data page and inserted in the index. `ws_flush` writes the remaining partial tail as a (shorter) block, writes back dirty pages and rewrites the meta page. Queries see both the blocks and the unflushed tail, so results never depend on when a flush happened.
 
-Durability: data are durable after `ws_flush` or `ws_close`. There is no write-ahead log; a crash between flushes loses the tail and may leave a partially written file. This is out of scope and documented.
+Durability: data are durable after `ws_flush` or `ws_close`. There is no write-ahead log; a crash between flushes loses the tail and may leave a partially written file. This is out of scope and documented. An I/O error while writing has the same consequence in a running process, so after one the handle refuses further writes and does not rewrite the meta page (error state, `wavestore.h`).
 
 ## 8. Queries
 

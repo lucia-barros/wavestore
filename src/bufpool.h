@@ -26,6 +26,7 @@ typedef struct ws_frame {
     uint8_t valid;   /* 1 if the frame holds a page */
     uint8_t dirty;   /* 1 if the frame differs from the file */
     uint8_t ref;     /* Clock reference bit: set on every access */
+    uint8_t checked; /* set by the caller once the page's checksum was verified */
 } ws_frame;
 
 typedef struct ws_bufpool {
@@ -36,6 +37,7 @@ typedef struct ws_bufpool {
     int32_t *table;    /* open-addressing page-id -> frame map, -1 = empty */
     size_t table_mask; /* table size - 1 (size is a power of two >= 2 * nframes) */
     size_t hand;       /* Clock hand */
+    size_t pinned;     /* frames with pin > 0 */
     uint64_t hits;
     uint64_t misses;
 } ws_bufpool;
@@ -62,6 +64,19 @@ ws_status ws_bp_new_page(ws_bufpool *bp, ws_page_id *id, uint8_t **data);
 /* Releases one pin. `dirty` != 0 records that the caller modified the page.
  * Returns WS_ERR_ARG if the page is not resident or not pinned. */
 ws_status ws_bp_unpin(ws_bufpool *bp, ws_page_id id, int dirty);
+
+/*
+ * Per-frame "checked" flag, so that a page's checksum is verified once when it
+ * is read from the file instead of on every cache hit. The flag is cleared
+ * whenever the page is (re)loaded from the file and set for a page created by
+ * ws_bp_new_page, whose bytes never came from the file. The page must be
+ * pinned by the caller.
+ */
+int ws_bp_is_checked(const ws_bufpool *bp, ws_page_id id);
+void ws_bp_set_checked(ws_bufpool *bp, ws_page_id id);
+
+/* Number of frames that are not pinned and could therefore be reused. */
+size_t ws_bp_unpinned_frames(const ws_bufpool *bp);
 
 /* Writes every dirty frame back to the file (frames stay cached). */
 ws_status ws_bp_flush_all(ws_bufpool *bp);

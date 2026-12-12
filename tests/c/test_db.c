@@ -3,9 +3,11 @@
  */
 #define _POSIX_C_SOURCE 200809L
 
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include "unity.h"
@@ -300,8 +302,72 @@ static void test_detects_corrupted_data_page(void) {
     int32_t *buf = malloc(20000 * sizeof *buf);
     size_t got;
     TEST_ASSERT_EQUAL_INT(WS_ERR_CORRUPT, ws_read(db, id, 0, 20000, buf, 20000, &got));
+    /* The bad page is now cached; a failed CRC must not mark it as checked. */
+    TEST_ASSERT_EQUAL_INT(WS_ERR_CORRUPT, ws_read(db, id, 0, 20000, buf, 20000, &got));
+    ws_agg_t w[1]; /* a window that cuts the first block must decode it */
+    TEST_ASSERT_EQUAL_INT(WS_ERR_CORRUPT, ws_window_agg(db, id, 0, 100, 1000, w, 1, &got));
     TEST_ASSERT_EQUAL_INT(WS_OK, ws_close(db));
     free(buf);
+    free(x);
+}
+
+/*
+ * A write that fails half-way puts the handle in a sticky error state. The
+ * failure is real: RLIMIT_FSIZE makes pwrite fail with EFBIG once the file
+ * would grow past three pages, as a full disk would.
+ */
+static void test_write_error_is_sticky(void) {
+    const size_t n = 200000; /* about 25 data pages */
+    int32_t *x = make_signal(n, 3);
+    ws_db *db;
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_open(path, 1, WS_MIN_POOL_FRAMES, &db));
+    uint32_t id;
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_create_series(db, "s", 360.0, &id));
+
+    struct rlimit old, lim;
+    TEST_ASSERT_EQUAL_INT(0, getrlimit(RLIMIT_FSIZE, &old));
+    lim = old;
+    lim.rlim_cur = 3 * WS_PAGE_SIZE;
+    void (*old_handler)(int) = signal(SIGXFSZ, SIG_IGN); /* EFBIG instead of a signal */
+    TEST_ASSERT_EQUAL_INT(0, setrlimit(RLIMIT_FSIZE, &lim));
+    ws_status first = ws_append(db, id, x, n);
+    TEST_ASSERT_EQUAL_INT(0, setrlimit(RLIMIT_FSIZE, &old));
+    signal(SIGXFSZ, old_handler);
+
+    TEST_ASSERT_EQUAL_INT(WS_ERR_IO, first);
+    /* Every later write reports the same error, even with the limit gone. */
+    TEST_ASSERT_EQUAL_INT(WS_ERR_IO, ws_append(db, id, x, 10));
+    TEST_ASSERT_EQUAL_INT(WS_ERR_IO, ws_flush(db));
+    TEST_ASSERT_EQUAL_INT(WS_ERR_IO, ws_drop_cache(db));
+    uint32_t other;
+    TEST_ASSERT_EQUAL_INT(WS_ERR_IO, ws_create_series(db, "t", 360.0, &other));
+    /* Reads still run; the catalog is intact. */
+    uint32_t count;
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_series_count(db, &count));
+    TEST_ASSERT_EQUAL_UINT32(1, count);
+    TEST_ASSERT_EQUAL_INT(WS_ERR_IO, ws_close(db));
+
+    /* The meta page was not rewritten: the file still opens as the empty
+     * database that was created. */
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_open(path, 0, WS_MIN_POOL_FRAMES, &db));
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_series_count(db, &count));
+    TEST_ASSERT_EQUAL_UINT32(0, count);
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_close(db));
+    free(x);
+}
+
+/* Errors detected before anything changes are not sticky. */
+static void test_argument_errors_are_not_sticky(void) {
+    int32_t *x = make_signal(1000, 4);
+    ws_db *db;
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_open(path, 1, 8, &db));
+    uint32_t id;
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_create_series(db, "s", 360.0, &id));
+    TEST_ASSERT_EQUAL_INT(WS_ERR_EXISTS, ws_create_series(db, "s", 360.0, &id));
+    TEST_ASSERT_EQUAL_INT(WS_ERR_NOT_FOUND, ws_append(db, 7, x, 10));
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_append(db, id, x, 1000));
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_flush(db));
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_close(db));
     free(x);
 }
 
@@ -314,5 +380,7 @@ int main(void) {
     RUN_TEST(test_buffer_too_small_and_bad_args);
     RUN_TEST(test_cold_cache_io_matches_cost_model);
     RUN_TEST(test_detects_corrupted_data_page);
+    RUN_TEST(test_write_error_is_sticky);
+    RUN_TEST(test_argument_errors_are_not_sticky);
     return UNITY_END();
 }

@@ -53,6 +53,7 @@ struct ws_db {
     ws_bufpool bp;
     ws_bptree tree;
     uint32_t nseries;
+    ws_status write_error; /* sticky: first I/O or corruption error while writing */
     ws_series series[WS_MAX_SERIES];
     int32_t scratch[WS_DP_PAYLOAD_CAP]; /* decode buffer for one block */
     uint8_t payload[WS_DP_PAYLOAD_CAP]; /* encode buffer for one block */
@@ -214,6 +215,9 @@ ws_status ws_create_series(ws_db *db, const char *name, double fs, uint32_t *id)
     if (len == 0 || len > WS_MAX_NAME_LEN) {
         return WS_ERR_ARG;
     }
+    if (db->write_error != WS_OK) {
+        return db->write_error;
+    }
     uint32_t existing;
     if (ws_find_series(db, name, &existing) == WS_OK) {
         return WS_ERR_EXISTS;
@@ -268,6 +272,21 @@ ws_status ws_series_info(const ws_db *db, uint32_t id, ws_series_info_t *info) {
 }
 
 /* ---------- writing blocks ---------- */
+
+/*
+ * An I/O or corruption error can stop a write half-way: a data page written
+ * but not indexed, or a B+ tree split done at one level but not the next.
+ * Without a log the handle cannot undo that, so it stops writing: the error
+ * becomes sticky, and ws_close does not rewrite the meta page over a file
+ * whose tree may be inconsistent. Other errors (WS_ERR_POOL_FULL, WS_ERR_LIMIT,
+ * ...) are detected before anything is changed and are not sticky.
+ */
+static ws_status note_write_error(ws_db *db, ws_status st) {
+    if ((st == WS_ERR_IO || st == WS_ERR_CORRUPT) && db->write_error == WS_OK) {
+        db->write_error = st;
+    }
+    return st;
+}
 
 /*
  * Encodes as many samples of samples[0..n) as fit in one data page, writes
@@ -336,6 +355,9 @@ ws_status ws_append(ws_db *db, uint32_t id, const int32_t *samples, size_t n) {
     if (s == NULL || (samples == NULL && n > 0)) {
         return s == NULL && db != NULL ? WS_ERR_NOT_FOUND : WS_ERR_ARG;
     }
+    if (db->write_error != WS_OK) {
+        return db->write_error;
+    }
     size_t pos = 0;
     while (pos < n) {
         size_t room = TAIL_CAP - s->tail_n;
@@ -346,7 +368,7 @@ ws_status ws_append(ws_db *db, uint32_t id, const int32_t *samples, size_t n) {
         /* Only full pages are written here; the short remainder waits. */
         ws_status st = drain_tail(db, id, TAIL_TRIGGER);
         if (st != WS_OK) {
-            return st;
+            return note_write_error(db, st);
         }
     }
     return WS_OK;
@@ -356,10 +378,13 @@ ws_status ws_flush(ws_db *db) {
     if (db == NULL) {
         return WS_ERR_ARG;
     }
+    if (db->write_error != WS_OK) {
+        return db->write_error;
+    }
     for (uint32_t i = 0; i < db->nseries; i++) {
         ws_status st = drain_tail(db, i, 1); /* write everything, short last block included */
         if (st != WS_OK) {
-            return st;
+            return note_write_error(db, st);
         }
     }
     ws_status st = write_meta(db);
@@ -369,7 +394,7 @@ ws_status ws_flush(ws_db *db) {
     if (st == WS_OK) {
         st = ws_pager_sync(&db->pager);
     }
-    return st;
+    return note_write_error(db, st);
 }
 
 /* ---------- reading blocks ---------- */
@@ -403,8 +428,14 @@ static ws_status decode_block(ws_db *db, const ws_leaf_entry *e, int32_t *out) {
     if (st != WS_OK) {
         return st;
     }
+    /* The CRC is verified once, when the page comes from the file; a page
+     * that is still cached was either verified then or written by us. */
     ws_data_header h;
-    st = ws_data_page_read(page, &h);
+    int checked = ws_bp_is_checked(&db->bp, e->page);
+    st = checked ? ws_data_page_parse(page, &h) : ws_data_page_read(page, &h);
+    if (st == WS_OK && !checked) {
+        ws_bp_set_checked(&db->bp, e->page);
+    }
     if (st == WS_OK &&
         (h.series != e->key.series || h.start != e->key.start || h.count != e->count)) {
         st = WS_ERR_CORRUPT; /* the index and the page must describe the same block */
@@ -530,18 +561,34 @@ static void agg_finish(ws_agg_t *a) {
     }
 }
 
-/* Adds samples x[0..n), whose first sample has index `first`, to the windows. */
+/*
+ * Adds samples x[0..n), whose first sample has index `first`, to the windows.
+ * Each window's share of the run is reduced in local variables first and then
+ * merged into out[w] once, so the inner loop does not store to memory on every
+ * sample and the compiler can vectorise it.
+ */
 static void add_run(ws_agg_t *out, uint64_t start, uint64_t window, uint64_t first,
                     const int32_t *x, uint64_t n) {
     uint64_t w = (first - start) / window;
     uint64_t left_in_window = window - (first - start) % window;
-    for (uint64_t i = 0; i < n; i++) {
-        if (left_in_window == 0) {
-            w++;
-            left_in_window = window;
+    uint64_t i = 0;
+    while (i < n) {
+        uint64_t m = n - i < left_in_window ? n - i : left_in_window;
+        int32_t mn = x[i], mx = x[i];
+        int64_t sum = 0;
+        for (uint64_t j = i; j < i + m; j++) {
+            mn = x[j] < mn ? x[j] : mn;
+            mx = x[j] > mx ? x[j] : mx;
+            sum += x[j];
         }
-        agg_add_sample(&out[w], x[i]);
-        left_in_window--;
+        ws_agg_t *a = &out[w];
+        a->count += m;
+        a->min = mn < a->min ? mn : a->min;
+        a->max = mx > a->max ? mx : a->max;
+        a->sum += sum;
+        i += m;
+        w++;
+        left_in_window = window;
     }
 }
 
@@ -666,5 +713,8 @@ ws_status ws_drop_cache(ws_db *db) {
     if (db == NULL) {
         return WS_ERR_ARG;
     }
-    return ws_bp_drop_all(&db->bp);
+    if (db->write_error != WS_OK) {
+        return db->write_error; /* dropping would write back dirty pages */
+    }
+    return note_write_error(db, ws_bp_drop_all(&db->bp));
 }

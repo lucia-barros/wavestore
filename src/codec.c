@@ -90,17 +90,26 @@ ws_status ws_codec_decode(const uint8_t *in, size_t len, size_t count, int32_t *
     size_t pos = 0;
     int64_t prev = 0;
     for (size_t i = 0; i < count; i++) {
-        uint64_t z;
-        size_t used;
-        if (ws_varint_read(in + pos, len - pos, &z, &used) != WS_OK) {
-            return WS_ERR_CORRUPT;
-        }
-        pos += used;
-        int64_t delta = ws_zigzag_decode(z);
-        /* A valid block never needs a delta outside [-(2^32 - 1), 2^32 - 1];
-         * rejecting larger ones also keeps prev + delta from overflowing. */
-        if (delta > 0xFFFFFFFFLL || delta < -0xFFFFFFFFLL) {
-            return WS_ERR_CORRUPT;
+        int64_t delta;
+        if (pos < len && in[pos] < 0x80u) {
+            /* Fast path: a one-byte varint (|delta| <= 64), which is about 99 %
+             * of ECG differences. It is canonical by construction and needs no
+             * range check of its own; zigzag-decode it inline. */
+            uint32_t z = in[pos++];
+            delta = (int64_t)(z >> 1) ^ -(int64_t)(z & 1u);
+        } else {
+            uint64_t z;
+            size_t used;
+            if (ws_varint_read(in + pos, len - pos, &z, &used) != WS_OK) {
+                return WS_ERR_CORRUPT;
+            }
+            pos += used;
+            delta = ws_zigzag_decode(z);
+            /* A valid block never needs a delta outside [-(2^32 - 1), 2^32 - 1];
+             * rejecting larger ones also keeps prev + delta from overflowing. */
+            if (delta > 0xFFFFFFFFLL || delta < -0xFFFFFFFFLL) {
+                return WS_ERR_CORRUPT;
+            }
         }
         int64_t value = prev + delta;
         if (value < INT32_MIN || value > INT32_MAX) {

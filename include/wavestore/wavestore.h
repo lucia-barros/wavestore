@@ -9,6 +9,13 @@
  * - Sample positions are 0-based indices within a series. Ranges are
  *   half-open, [start, end), and are clipped to the samples stored.
  * - A ws_db handle must not be used from two threads at the same time.
+ * - Error state: once ws_append, ws_flush or ws_drop_cache has returned
+ *   WS_ERR_IO or WS_ERR_CORRUPT, a write may have stopped half-way and there
+ *   is no log to undo it. From then on every call that writes
+ *   (ws_create_series, ws_append, ws_flush, ws_drop_cache) returns that same
+ *   error, and ws_close frees the handle without rewriting the meta page.
+ *   Reads still run but may return WS_ERR_CORRUPT. Other errors leave the
+ *   database unchanged and do not set the error state.
  */
 #ifndef WAVESTORE_WAVESTORE_H
 #define WAVESTORE_WAVESTORE_H
@@ -61,7 +68,8 @@ typedef struct ws_io_stats_t {
 ws_status ws_open(const char *path, int create, size_t pool_frames, ws_db **out);
 
 /* Flushes (see ws_flush), closes the file and frees the handle, even when the
- * flush fails; the flush status is returned. db may be NULL. */
+ * flush fails; the flush status is returned. In the error state (see above)
+ * nothing is flushed and the sticky error is returned. db may be NULL. */
 ws_status ws_close(ws_db *db);
 
 /*
