@@ -24,7 +24,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && pyth
 
 - **CI is green on GitHub.** First run on `main` (2026-12-12, repository `lucia-barros/wavestore`): format, gcc + ASan/UBSan, clang + ASan/UBSan, Valgrind and the Python tests all pass.
 - **Per-phase Git history not preserved.** The code reached this repository as a source archive without its `.git` directory, so the original phase branches and commits are not in the log. The first commit imports the finished tree unchanged; later commits are fixes made on top. This file remains the record of how each phase was built and verified.
-- **Benchmarks run on all 48 MIT-BIH records.** The published results (2026-12-12) come from the manual workflow `Benchmark on full MIT-BIH` on a GitHub-hosted runner (4 logical CPUs). On that machine DuckDB has a lower median than WaveStore for both windowed-aggregate query types; `bench/render_results.py` now computes and reports every such case instead of relying on hand-written caveats. This was not visible in the earlier 2-CPU run.
+- **Benchmarks run on all 48 MIT-BIH records.** The published results (2026-12-12, workflow run 48961125953 on commit b1ee7c9) come from the manual workflow `Benchmark on full MIT-BIH` on a GitHub-hosted runner (4 logical CPUs). In that run WaveStore has the lowest median on every query type and data set. The run before the robustness and performance pass (run 48954969232) had DuckDB ahead on both window query types. The two runs used different runner CPUs (AMD EPYC 9V45, then EPYC 7763; SQLite and DuckDB were about 1.3-1.8 times slower on the second), so the change in ratios is not due to the code alone. `bench/render_results.py` computes the wording of this caveat from the data, whichever way it falls.
 - **Invariant checking cadence for 10^5-key trees.** The checker runs after every insert for 3,000-key trees with small nodes, and every 997 inserts plus at the end for 10^5-key trees with full-size nodes (after every insert would take hours). This deviates from the literal phase-3 exit criterion in CLAUDE.md.
 - **Cost model and index leaves.** Measured cold page reads exceed the model (index height + data pages) by at most one page, when a range crosses a leaf boundary; the model in the benchmark does not count leaf crossings.
 
@@ -41,11 +41,10 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && pyth
 - **Sticky write-error state.** After `WS_ERR_IO` or `WS_ERR_CORRUPT` from a write, every later write returns that error and `ws_close` does not rewrite the meta page. Tested with a real `pwrite` failure via `RLIMIT_FSIZE`.
 - **Data-page CRC verified once per load, not on every cache hit** (per-frame "checked" flag in the buffer pool). CRC-32 over 8 KiB took about 17 µs, more than decoding the page.
 - **Decoder fast path** for one-byte varints, and **window aggregation** that reduces each window segment in local variables.
-- Measured on MIT-BIH record 100 with a warm cache (release build, this container): read 10 min 1.11 -> 0.24 ms; 1 s windows over 10 min 1.43 -> 0.29 ms; 1 min windows over the record 1.58 -> 0.43 ms. The published benchmark numbers in README.md and docs/results.md predate this pass until the full benchmark workflow is run again.
+- Measured on MIT-BIH record 100 with a warm cache (release build, this container): read 10 min 1.11 -> 0.24 ms; 1 s windows over 10 min 1.43 -> 0.29 ms; 1 min windows over the record 1.58 -> 0.43 ms. The full benchmark was then rerun on GitHub (run 48961125953) and its results merged.
 - The benchmark workflow now also pushes its results to a `bench-results-<run id>` branch, so they can be reviewed and merged without downloading the artifact.
 - README: CI badge; the Development note describes the project as built by Lucía together with Claude Code.
 
 ## Next steps
 
-1. Run `Benchmark on full MIT-BIH` again after this pass and merge its results branch.
-2. Possible extensions, in order of value: right-biased leaf splits for append-only data, cold-cache latency measurements, a write-ahead log.
+1. Possible extensions, in order of value: right-biased leaf splits for append-only data, cold-cache latency measurements, a write-ahead log.
