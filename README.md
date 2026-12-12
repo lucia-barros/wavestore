@@ -149,7 +149,7 @@ The MIT-BIH Arrhythmia Database is distributed by PhysioNet under the Open Data 
 
 ## Development
 
-The code, tests and documentation of this project were written with AI assistance (Claude Code). The step-by-step history of the work is in the Git log and in [PROGRESS.md](PROGRESS.md).
+The code, tests and documentation of this project were written with AI assistance (Claude Code). The project was built phase by phase (design, codec, pages and buffer pool, B+ tree, queries, benchmarks); that per-phase Git history was not carried over when the code was moved to this repository, so [PROGRESS.md](PROGRESS.md) is the record of how it was built and verified.
 
 ## Licence
 
