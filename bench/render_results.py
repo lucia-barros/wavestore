@@ -184,6 +184,34 @@ def slower_sentence(r: dict) -> str:
     return "A general-purpose engine had a lower median than WaveStore for: " + "; ".join(items) + "."
 
 
+def closest_competitor(r: dict) -> tuple[str, str, str, float]:
+    """(data set, query, system, its median / WaveStore's) for the smallest such ratio in the run."""
+    best = None
+    for ds in r["datasets"]:
+        for q, w in ds["latency"]["WaveStore"].items():
+            for s in SYSTEMS:
+                if s != "WaveStore":
+                    ratio = ds["latency"][s][q]["median_ms"] / w["median_ms"]
+                    if best is None or ratio < best[3]:
+                        best = (ds["name"], q, s, ratio)
+    return best
+
+
+def speed_bullet(r: dict) -> str:
+    """The first caveat in results.md; its wording depends on whether any engine beat WaveStore."""
+    if slower_than_others(r):
+        return (f"- **WaveStore is not the fastest everywhere.** {slower_sentence(r)} Window aggregates whose "
+                "windows cut through blocks must decode every such block, one sample at a time on one thread, while "
+                "DuckDB scans its columns with vectorised, multi-threaded operators; that is the most likely reason, "
+                "but it was not profiled separately.")
+    ds, q, s, ratio = closest_competitor(r)
+    return (f"- **The speed-ups hold for this workload on this machine, not in general.** {slower_sentence(r)} "
+            f"The smallest gap was {s} on \"{q}\" ({ds}), at {ratio:.1f} times WaveStore's median. Window "
+            "aggregates whose windows cut through blocks must still decode every such block on one thread, while "
+            "DuckDB uses vectorised, multi-threaded operators; on a machine with more cores, or on a workload "
+            "WaveStore was not built for, the ranking can change.")
+
+
 def results_md(r: dict) -> str:
     ds_list = r["datasets"]
     parts = [
@@ -226,12 +254,9 @@ def results_md(r: dict) -> str:
     pv = real["storage_bytes"]["Parquet (zstd), values only"] / real["storage_bytes"]["WaveStore"]
     parts += [
         "",
-        "## Where WaveStore does not win, and what is not measured",
+        "## Caveats: where WaveStore does not win, and what is not measured",
         "",
-        f"- **WaveStore is not the fastest everywhere.** {slower_sentence(r)} Window aggregates whose windows "
-        "cut through blocks must decode every such block, one sample at a time on one thread, while DuckDB scans "
-        "its columns with vectorised, multi-threaded operators; that is the most likely reason, but it was not "
-        "profiled separately.",
+        speed_bullet(r),
         f"- **Compression is not better than a general-purpose compressor.** On {real['name']}, a Parquet file "
         f"holding only the value column with zstd is {pv:.2f} times the size of the WaveStore file. WaveStore's "
         "advantage is that each 8 KiB page can be decoded on its own, so a short read decodes one or two pages "
