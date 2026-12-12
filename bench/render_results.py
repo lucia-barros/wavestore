@@ -152,6 +152,38 @@ def io_table(ds: dict) -> str:
     return head + "\n".join(rows)
 
 
+def floor_10s(datasets: list[dict]) -> str:
+    """Range of SQLite and DuckDB medians for the shortest read, across data sets."""
+    v = [d["latency"][s]["read 10 s"]["median_ms"] for d in datasets for s in ("SQLite", "DuckDB")]
+    return f"{fmt_ms(min(v))} to {fmt_ms(max(v))}"
+
+
+def slower_than_others(r: dict) -> dict[str, list[tuple[str, str, float]]]:
+    """Per query: (data set, system, its median / WaveStore's) wherever another system was faster."""
+    found: dict[str, list[tuple[str, str, float]]] = {}
+    for ds in r["datasets"]:
+        for q, w in ds["latency"]["WaveStore"].items():
+            for s in SYSTEMS:
+                if s != "WaveStore" and ds["latency"][s][q]["median_ms"] < w["median_ms"]:
+                    found.setdefault(q, []).append((ds["name"], s, ds["latency"][s][q]["median_ms"] / w["median_ms"]))
+    return found
+
+
+def slower_sentence(r: dict) -> str:
+    """One generated sentence naming every query where WaveStore did not have the lowest median."""
+    found = slower_than_others(r)
+    if not found:
+        return "WaveStore had the lowest median latency for every query type on every data set."
+    items = []
+    for q, hits in found.items():
+        systems = sorted({s for _, s, _ in hits})
+        lo, hi = min(x for *_, x in hits), max(x for *_, x in hits)
+        span = f"{lo:.2f}" if f"{lo:.2f}" == f"{hi:.2f}" else f"{lo:.2f}-{hi:.2f}"
+        items.append(f"{q} ({' and '.join(systems)} faster on {len(hits)} of {len(r['datasets'])} data sets, "
+                     f"at {span} times WaveStore's median)")
+    return "A general-purpose engine had a lower median than WaveStore for: " + "; ".join(items) + "."
+
+
 def results_md(r: dict) -> str:
     ds_list = r["datasets"]
     parts = [
@@ -196,6 +228,10 @@ def results_md(r: dict) -> str:
         "",
         "## Where WaveStore does not win, and what is not measured",
         "",
+        f"- **WaveStore is not the fastest everywhere.** {slower_sentence(r)} Window aggregates whose windows "
+        "cut through blocks must decode every such block, one sample at a time on one thread, while DuckDB scans "
+        "its columns with vectorised, multi-threaded operators; that is the most likely reason, but it was not "
+        "profiled separately.",
         f"- **Compression is not better than a general-purpose compressor.** On {real['name']}, a Parquet file "
         f"holding only the value column with zstd is {pv:.2f} times the size of the WaveStore file. WaveStore's "
         "advantage is that each 8 KiB page can be decoded on its own, so a short read decodes one or two pages "
@@ -204,9 +240,9 @@ def results_md(r: dict) -> str:
         "block summaries stored in the index, while SQLite and DuckDB aggregate every row. A summary table maintained "
         "next to the SQL tables would remove most of that gap; it was not built for this comparison.",
         "- **Short queries mostly measure fixed per-query overhead.** SQLite and DuckDB parse and plan SQL and go "
-        "through their Python drivers on every call; WaveStore makes one C call. Their roughly one-millisecond floor on "
-        "10-second reads (3,600 samples) is most likely that overhead rather than data access; it was not "
-        "profiled separately.",
+        "through their Python drivers on every call; WaveStore makes one C call. Their "
+        f"{floor_10s(ds_list)} median on 10-second reads (3,600 samples) is most likely that overhead rather than "
+        "data access; it was not profiled separately.",
         "- **Parallelism is barely exercised.** The machine had "
         f"{r['environment']['logical_cpus']} logical CPUs. DuckDB parallelises scans and aggregates and would gain "
         "on more cores; WaveStore is single-threaded.",
@@ -254,6 +290,7 @@ def readme_block(r: dict) -> str:
         f"({sb['Parquet (zstd), values only'] / real['samples']:.2f} with the value column only), "
         f"PhysioNet's own format 212 {sb['PhysioNet format 212'] / real['samples']:.2f}.",
     ]
+    lines += ["", slower_sentence(r)]
     all_io = [v for d in r["datasets"] for v in d["cold_io"].values()]
     n_io = sum(v["n"] for v in all_io)
     lo, hi = min(v["extra_min"] for v in all_io), max(v["extra_max"] for v in all_io)

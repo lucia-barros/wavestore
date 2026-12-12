@@ -20,11 +20,11 @@
 
 ## Data
 
-- Real: the MIT-BIH records available in `data/mitdb`. In the published run only record 100 was available offline (PhysioNet was not reachable from the build machine); `scripts/download_mitdb.py` fetches all 48 records for a full run.
-- Synthetic: 24 and 96 series of 650,000 samples made from random 10-second segments of the real record (`scripts/make_synthetic.py`, fixed seeds). 96 series × 650,000 samples is the size of the full MIT-BIH database.
+- Real: the MIT-BIH records available in `data/mitdb`. The published run uses all 48 records (96 series, 62.4 million samples); it was produced by the manual GitHub Actions workflow `Benchmark on full MIT-BIH`, which runs `scripts/download_mitdb.py` and then `bench/reproduce.sh`.
+- Synthetic: 24 and 96 series of 650,000 samples made from random 10-second segments of the first real record, 100 (`scripts/make_synthetic.py`, fixed seeds). 96 series × 650,000 samples is the size of the full MIT-BIH database.
 
 ## How to read the results honestly
 
-- WaveStore is specialised: it answers four kinds of question about integer time series. SQLite and DuckDB are general SQL engines with transactions, concurrency, arbitrary queries and, in DuckDB's case, parallel execution. Being faster on its own narrow workload is expected; the interesting parts are by how much, why, and where it is not better.
+- WaveStore is specialised: it answers four kinds of question about integer time series. SQLite and DuckDB are general SQL engines with transactions, concurrency, arbitrary queries and, in DuckDB's case, parallel execution. Being faster on its own narrow workload is expected; the interesting parts are by how much, why, and where it is not better. It is not always faster: in the published run DuckDB answers the windowed aggregates faster, and docs/results.md lists every such case, computed from the data.
 - The synthetic data reuse real ECG segments. They reproduce the compressibility of ECG, not its clinical content.
 - All numbers come from one machine (recorded in docs/results.md). Other hardware will give other absolute numbers.
