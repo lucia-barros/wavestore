@@ -1,5 +1,7 @@
 # WaveStore
 
+[![CI](https://github.com/lucia-barros/wavestore/actions/workflows/ci.yml/badge.svg)](https://github.com/lucia-barros/wavestore/actions/workflows/ci.yml)
+
 A small storage and query engine for physiological waveforms, written in C11.
 
 WaveStore stores integer signals such as ECG in one file of 8 KiB pages. It compresses samples losslessly with delta, zigzag and varint coding, caches pages in a buffer pool with Clock replacement, and indexes blocks with a B+ tree whose leaves also hold per-block summaries. It answers three kinds of question: read a time range, aggregate a range in fixed windows (count, min, max, sum), and summarise a whole recording. Everything is tested against independent oracles and benchmarked against SQLite, DuckDB and Parquet on the MIT-BIH Arrhythmia Database.
@@ -112,9 +114,9 @@ bench/reproduce.sh
 | What | How | Where |
 |---|---|---|
 | Codec | Boundary values, seeded random walks, extreme values, corruption; Hypothesis properties (round trip, one byte per small difference, maximal greedy prefix, garbage rejected or re-encoded identically) | `tests/c/test_codec.c`, `tests/python/test_codec_properties.py` |
-| Pages, pager, buffer pool | CRC-32 check value, persistence, Clock second chance, pinned frames never evicted, write-back of dirty victims, 200,000-operation stress test against a shadow copy | `tests/c/test_storage.c` |
-| B+ tree | Full invariant check after every insert (3,000-key trees with 3-6 entry nodes, several orders and seeds, a 2-frame buffer pool); 10^5-key trees with full-size nodes checked every 997 inserts; 20,000 searches per tree against a sorted oracle; deliberate corruption detected | `tests/c/test_bptree.c` |
-| Database API | In-memory oracle with flushes and a reopen, error codes, cost-model bounds, a flipped byte on disk | `tests/c/test_db.c` |
+| Pages, pager, buffer pool | CRC-32 check value, persistence, Clock second chance, pinned frames never evicted, write-back of dirty victims, pinned-frame count and "checksum verified" flag through hits, evictions and reloads, 200,000-operation stress test against a shadow copy | `tests/c/test_storage.c` |
+| B+ tree | Full invariant check after every insert (3,000-key trees with 3-6 entry nodes, several orders and seeds, a 2-frame buffer pool); 10^5-key trees with full-size nodes checked every 997 inserts; 20,000 searches per tree against a sorted oracle; deliberate corruption detected; with the target leaf pinned and one frame free, inserts fail before changing anything | `tests/c/test_bptree.c` |
+| Database API | In-memory oracle with flushes and a reopen, error codes, cost-model bounds, a flipped byte on disk (also once cached), a real write failure (`RLIMIT_FSIZE`) putting the handle in a sticky error state | `tests/c/test_db.c` |
 | End to end | 10,000 random queries answered identically by WaveStore and DuckDB, including empty ranges, ranges past the end and unflushed tails; every MIT-BIH record available round-trips bit-exactly | `tests/python/` |
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the C tests with gcc and clang under AddressSanitizer and UBSan, under Valgrind, checks formatting, and runs the Python tests.
@@ -123,7 +125,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the C tests with 
 
 WaveStore is deliberately narrow. It does not have, and does not pretend to have:
 
-- **Crash safety.** There is no write-ahead log. Data are durable after `ws_flush` or `ws_close`; a crash between flushes loses the unflushed samples and can leave the file inconsistent.
+- **Crash safety.** There is no write-ahead log. Data are durable after `ws_flush` or `ws_close`; a crash between flushes loses the unflushed samples and can leave the file inconsistent. An I/O error while writing (a full disk, for example) can do the same, so after one the handle refuses further writes instead of building on a possibly inconsistent index.
 - **Concurrency.** One handle, one thread.
 - **Updates, deletes or free-space reuse.** Series are append-only.
 - **SQL or arbitrary queries.** Only range reads, window aggregates and whole-series summaries.
@@ -154,7 +156,7 @@ The MIT-BIH Arrhythmia Database is distributed by PhysioNet under the Open Data 
 
 ## Development
 
-The code, tests and documentation of this project were written with AI assistance (Claude Code). The project was built phase by phase (design, codec, pages and buffer pool, B+ tree, queries, benchmarks); that per-phase Git history was not carried over when the code was moved to this repository, so [PROGRESS.md](PROGRESS.md) is the record of how it was built and verified.
+WaveStore was built by Lucía Barros together with Claude Code, Anthropic's AI coding assistant: Lucía set the goals, scope and quality bar, and Claude Code wrote the code, tests and documentation. The project was built phase by phase (design, codec, pages and buffer pool, B+ tree, queries, benchmarks); that per-phase Git history was not carried over when the code was moved to this repository, so [PROGRESS.md](PROGRESS.md) is the record of how it was built and verified.
 
 ## Licence
 
