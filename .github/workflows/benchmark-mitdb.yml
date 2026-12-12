@@ -1,10 +1,14 @@
 name: Benchmark on full MIT-BIH
 
 # Manual run: downloads all 48 MIT-BIH records from PhysioNet, runs
-# bench/reproduce.sh and uploads the regenerated results as an artifact.
-# Commit the artifact's files to update README.md and docs/results.md.
+# bench/reproduce.sh, uploads the regenerated results as an artifact and
+# pushes them to a new branch bench-results-<run id>. Review that branch and
+# merge it (or copy its files) to update README.md and docs/results.md.
 on:
   workflow_dispatch:
+
+permissions:
+  contents: write # to push the results branch
 
 jobs:
   benchmark:
@@ -28,3 +32,12 @@ jobs:
             results/
             docs/results.md
             README.md
+      - name: Push results to a branch
+        run: |
+          branch="bench-results-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add results docs/results.md README.md
+          git commit -m "Benchmark results from run ${GITHUB_RUN_ID} (full MIT-BIH, commit ${GITHUB_SHA::7})"
+          git push origin "$branch"

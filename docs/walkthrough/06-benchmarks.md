@@ -20,7 +20,7 @@
 
 ## Data
 
-- Real: the MIT-BIH records available in `data/mitdb`. The published run uses all 48 records (96 series, 62.4 million samples); it was produced by the manual GitHub Actions workflow `Benchmark on full MIT-BIH`, which runs `scripts/download_mitdb.py` and then `bench/reproduce.sh`.
+- Real: the MIT-BIH records available in `data/mitdb`. The published run uses all 48 records (96 series, 62.4 million samples); it was produced by the manual GitHub Actions workflow `Benchmark on full MIT-BIH`, which runs `scripts/download_mitdb.py` and then `bench/reproduce.sh`, and pushes the regenerated files to a `bench-results-<run id>` branch for review.
 - Synthetic: 24 and 96 series of 650,000 samples made from random 10-second segments of the first real record, 100 (`scripts/make_synthetic.py`, fixed seeds). 96 series × 650,000 samples is the size of the full MIT-BIH database.
 
 ## How to read the results honestly
