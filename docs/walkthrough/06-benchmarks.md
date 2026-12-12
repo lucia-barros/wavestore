@@ -25,6 +25,6 @@
 
 ## How to read the results honestly
 
-- WaveStore is specialised: it answers four kinds of question about integer time series. SQLite and DuckDB are general SQL engines with transactions, concurrency, arbitrary queries and, in DuckDB's case, parallel execution. Being faster on its own narrow workload is expected; the interesting parts are by how much, why, and where it is not better. It is not always faster: in the published run DuckDB answers the windowed aggregates faster, and docs/results.md lists every such case, computed from the data.
+- WaveStore is specialised: it answers four kinds of question about integer time series. SQLite and DuckDB are general SQL engines with transactions, concurrency, arbitrary queries and, in DuckDB's case, parallel execution. Being faster on its own narrow workload is expected; the interesting parts are by how much, why, and where it is not better. It need not always be faster: `bench/render_results.py` checks every query on every data set and docs/results.md lists each case where another engine had a lower median. An earlier run, before the decoding and window-aggregation code was tuned, had DuckDB ahead on both window query types; in the current published run WaveStore leads on every query, and the generated text says how close the nearest competitor was.
 - The synthetic data reuse real ECG segments. They reproduce the compressibility of ECG, not its clinical content.
 - All numbers come from one machine (recorded in docs/results.md). Other hardware will give other absolute numbers.

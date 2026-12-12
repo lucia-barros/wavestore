@@ -11,18 +11,18 @@ It is a learning and portfolio project about data-intensive systems, not a produ
 ## Results
 
 <!-- RESULTS:START -->
-Results from `2026-12-12` on AMD EPYC 9V45 96-Core Processor (4 logical CPUs). Full tables: [docs/results.md](docs/results.md).
+Results from `2026-12-12` on AMD EPYC 7763 64-Core Processor (4 logical CPUs). Full tables: [docs/results.md](docs/results.md).
 
 | real-mitdb (48 records), 62,400,000 samples | WaveStore | SQLite | DuckDB |
 |---|---:|---:|---:|
-| read 1 min (median) | 0.23 ms | 5.79 ms | 0.91 ms |
-| read 10 min (median) | 1.67 ms | 60 ms | 2.39 ms |
-| 1 min windows over a record (median) | 2.37 ms | 118 ms | 2.11 ms |
-| whole-record summary (median) | 5 µs | 46 ms | 0.76 ms |
+| read 1 min (median) | 53 µs | 8.01 ms | 1.49 ms |
+| read 10 min (median) | 0.32 ms | 80 ms | 4.01 ms |
+| 1 min windows over a record (median) | 0.38 ms | 216 ms | 3.64 ms |
+| whole-record summary (median) | 10 µs | 79 ms | 1.23 ms |
 
 Storage on real-mitdb (48 records): WaveStore 1.03 bytes/sample, DuckDB 1.21, SQLite 14.83, Parquet with zstd 2.45 (1.13 with the value column only), PhysioNet's own format 212 1.50.
 
-A general-purpose engine had a lower median than WaveStore for: 1 s windows over 10 min (DuckDB faster on 3 of 3 data sets, at 0.79-0.87 times WaveStore's median); 1 min windows over a record (DuckDB faster on 3 of 3 data sets, at 0.82-0.89 times WaveStore's median).
+WaveStore had the lowest median latency for every query type on every data set.
 
 Cold-cache page reads, counted by the pager over 540 queries, were between 0 and 1 page(s) above the cost model of `docs/design.md` (index height + data pages decoded); the extra page is a second index leaf when a range crosses a leaf boundary.
 <!-- RESULTS:END -->
@@ -134,7 +134,7 @@ WaveStore is deliberately narrow. It does not have, and does not pretend to have
 - **Half-full leaves.** Data arrive in time order and leaves split in half, so leaves end up about 50 % full; a right-biased split would fill them.
 - **Windows-native I/O.** It uses POSIX `pread`/`pwrite`; on Windows it runs under WSL2.
 
-The comparison with SQLite and DuckDB is a comparison with general-purpose engines that do all of the above. [docs/results.md](docs/results.md) explains where the comparison does not favour WaveStore (DuckDB is faster on windowed aggregates, compression is on par with a zstd-compressed Parquet column, summary speed-ups come from precomputation, short queries mostly measure fixed SQL overhead) and what was not measured.
+The comparison with SQLite and DuckDB is a comparison with general-purpose engines that do all of the above. [docs/results.md](docs/results.md) explains where the comparison does not favour WaveStore (the speed-ups hold for this workload and machine, not in general; compression is on par with a zstd-compressed Parquet column, summary speed-ups come from precomputation, short queries mostly measure fixed SQL overhead) and what was not measured.
 
 ## Repository layout
 
