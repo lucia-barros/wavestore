@@ -16,6 +16,8 @@ If the page is already in a frame it is a **hit** (no I/O). Otherwise it is a **
 
 A hash table maps page ids to frames (linear probing; deletions shift later entries back instead of leaving tombstones).
 
+The pool also counts its pinned frames (`ws_bp_unpinned_frames`): the B+ tree uses that count to refuse an insert up front when fewer than two frames are free, instead of failing half-way through a split.
+
 ## Clock: which frame to reuse
 
 Each frame has a **reference bit**, set on every access. A "clock hand" sweeps the frames:

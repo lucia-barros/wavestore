@@ -36,6 +36,7 @@ typedef struct ws_bufpool {
     int32_t *table;    /* open-addressing page-id -> frame map, -1 = empty */
     size_t table_mask; /* table size - 1 (size is a power of two >= 2 * nframes) */
     size_t hand;       /* Clock hand */
+    size_t pinned;     /* frames with pin > 0 */
     uint64_t hits;
     uint64_t misses;
 } ws_bufpool;
@@ -62,6 +63,9 @@ ws_status ws_bp_new_page(ws_bufpool *bp, ws_page_id *id, uint8_t **data);
 /* Releases one pin. `dirty` != 0 records that the caller modified the page.
  * Returns WS_ERR_ARG if the page is not resident or not pinned. */
 ws_status ws_bp_unpin(ws_bufpool *bp, ws_page_id id, int dirty);
+
+/* Number of frames that are not pinned and could therefore be reused. */
+size_t ws_bp_unpinned_frames(const ws_bufpool *bp);
 
 /* Writes every dirty frame back to the file (frames stay cached). */
 ws_status ws_bp_flush_all(ws_bufpool *bp);

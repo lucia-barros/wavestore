@@ -35,6 +35,7 @@ Walks the leaf entries of one series and adds up their summaries: no data page i
 - The blocks of a series are contiguous: block *k+1* starts where block *k* ends. A gap is reported as `WS_ERR_CORRUPT`.
 - The leaf entry and the data page describe the same block (series, start, count); a mismatch is corruption.
 - The sum of block counts equals the number of samples recorded in the catalog.
+- **Error state.** An I/O or corruption error while writing can stop a write half-way (a data page written but not indexed, a split done at one level but not the next). Without a log this cannot be undone, so the handle stops writing: every later write returns the same error, and closing does not rewrite the meta page over a tree that may be inconsistent. Errors detected before anything changes (unknown series, full pool, limits) do not set this state.
 
 ## Cost model (docs/design.md, section 9)
 
@@ -48,5 +49,5 @@ The benchmark computes the exact block boundaries with the same greedy encoder a
 
 ## How it is tested
 
-- `test_db.c` appends a series in random chunks with flushes and a reopen in between, then compares 2,000 random reads and window aggregates with a naive in-memory computation; it also checks error codes, the 200-series limit, page-read bounds from the cost model, and a corrupted byte on disk.
+- `test_db.c` appends a series in random chunks with flushes and a reopen in between, then compares 2,000 random reads and window aggregates with a naive in-memory computation; it also checks error codes, the 200-series limit, page-read bounds from the cost model, and a corrupted byte on disk (detected on the first read and again once the page is cached). A real write failure, produced with `RLIMIT_FSIZE` so that `pwrite` fails as on a full disk, must put the handle in the error state and leave the file openable as it was at the last flush.
 - `test_differential.py` loads seven series built to hit edge cases (empty, a single sample, constant, ECG-like, random 32-bit values, alternating extremes) into WaveStore and DuckDB and compares 10,000 random queries exactly, then reopens the file with the smallest legal buffer pool and checks again.

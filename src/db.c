@@ -53,6 +53,7 @@ struct ws_db {
     ws_bufpool bp;
     ws_bptree tree;
     uint32_t nseries;
+    ws_status write_error; /* sticky: first I/O or corruption error while writing */
     ws_series series[WS_MAX_SERIES];
     int32_t scratch[WS_DP_PAYLOAD_CAP]; /* decode buffer for one block */
     uint8_t payload[WS_DP_PAYLOAD_CAP]; /* encode buffer for one block */
@@ -214,6 +215,9 @@ ws_status ws_create_series(ws_db *db, const char *name, double fs, uint32_t *id)
     if (len == 0 || len > WS_MAX_NAME_LEN) {
         return WS_ERR_ARG;
     }
+    if (db->write_error != WS_OK) {
+        return db->write_error;
+    }
     uint32_t existing;
     if (ws_find_series(db, name, &existing) == WS_OK) {
         return WS_ERR_EXISTS;
@@ -268,6 +272,21 @@ ws_status ws_series_info(const ws_db *db, uint32_t id, ws_series_info_t *info) {
 }
 
 /* ---------- writing blocks ---------- */
+
+/*
+ * An I/O or corruption error can stop a write half-way: a data page written
+ * but not indexed, or a B+ tree split done at one level but not the next.
+ * Without a log the handle cannot undo that, so it stops writing: the error
+ * becomes sticky, and ws_close does not rewrite the meta page over a file
+ * whose tree may be inconsistent. Other errors (WS_ERR_POOL_FULL, WS_ERR_LIMIT,
+ * ...) are detected before anything is changed and are not sticky.
+ */
+static ws_status note_write_error(ws_db *db, ws_status st) {
+    if ((st == WS_ERR_IO || st == WS_ERR_CORRUPT) && db->write_error == WS_OK) {
+        db->write_error = st;
+    }
+    return st;
+}
 
 /*
  * Encodes as many samples of samples[0..n) as fit in one data page, writes
@@ -336,6 +355,9 @@ ws_status ws_append(ws_db *db, uint32_t id, const int32_t *samples, size_t n) {
     if (s == NULL || (samples == NULL && n > 0)) {
         return s == NULL && db != NULL ? WS_ERR_NOT_FOUND : WS_ERR_ARG;
     }
+    if (db->write_error != WS_OK) {
+        return db->write_error;
+    }
     size_t pos = 0;
     while (pos < n) {
         size_t room = TAIL_CAP - s->tail_n;
@@ -346,7 +368,7 @@ ws_status ws_append(ws_db *db, uint32_t id, const int32_t *samples, size_t n) {
         /* Only full pages are written here; the short remainder waits. */
         ws_status st = drain_tail(db, id, TAIL_TRIGGER);
         if (st != WS_OK) {
-            return st;
+            return note_write_error(db, st);
         }
     }
     return WS_OK;
@@ -356,10 +378,13 @@ ws_status ws_flush(ws_db *db) {
     if (db == NULL) {
         return WS_ERR_ARG;
     }
+    if (db->write_error != WS_OK) {
+        return db->write_error;
+    }
     for (uint32_t i = 0; i < db->nseries; i++) {
         ws_status st = drain_tail(db, i, 1); /* write everything, short last block included */
         if (st != WS_OK) {
-            return st;
+            return note_write_error(db, st);
         }
     }
     ws_status st = write_meta(db);
@@ -369,7 +394,7 @@ ws_status ws_flush(ws_db *db) {
     if (st == WS_OK) {
         st = ws_pager_sync(&db->pager);
     }
-    return st;
+    return note_write_error(db, st);
 }
 
 /* ---------- reading blocks ---------- */
@@ -666,5 +691,8 @@ ws_status ws_drop_cache(ws_db *db) {
     if (db == NULL) {
         return WS_ERR_ARG;
     }
-    return ws_bp_drop_all(&db->bp);
+    if (db->write_error != WS_OK) {
+        return db->write_error; /* dropping would write back dirty pages */
+    }
+    return note_write_error(db, ws_bp_drop_all(&db->bp));
 }

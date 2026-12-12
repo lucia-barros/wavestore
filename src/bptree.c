@@ -291,6 +291,10 @@ ws_status ws_bpt_insert(ws_bptree *t, const ws_leaf_entry *e) {
     if (t == NULL || e == NULL) {
         return WS_ERR_ARG;
     }
+    /* Every level of a split needs two frames at once; see bptree.h. */
+    if (ws_bp_unpinned_frames(t->bp) < 2) {
+        return WS_ERR_POOL_FULL;
+    }
     ws_status st;
     uint8_t *page;
     if (t->root == WS_NO_PAGE) {

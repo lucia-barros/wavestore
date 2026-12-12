@@ -81,6 +81,7 @@ ws_status ws_bp_init(ws_bufpool *bp, ws_pager *pager, size_t nframes) {
     }
     bp->table_mask = table_size - 1;
     bp->hand = 0;
+    bp->pinned = 0;
     bp->hits = 0;
     bp->misses = 0;
     return WS_OK;
@@ -145,7 +146,9 @@ ws_status ws_bp_fetch(ws_bufpool *bp, ws_page_id id, uint8_t **data) {
     int32_t hit = table_find(bp, id);
     if (hit >= 0) {
         ws_frame *fr = &bp->frames[hit];
-        fr->pin++;
+        if (fr->pin++ == 0) {
+            bp->pinned++;
+        }
         fr->ref = 1;
         bp->hits++;
         *data = frame_data(bp, (size_t)hit);
@@ -167,6 +170,7 @@ ws_status ws_bp_fetch(ws_bufpool *bp, ws_page_id id, uint8_t **data) {
     fr->dirty = 0;
     fr->ref = 1;
     table_insert(bp, id, (int32_t)f);
+    bp->pinned++;
     bp->misses++;
     *data = frame_data(bp, f);
     return WS_OK;
@@ -191,6 +195,7 @@ ws_status ws_bp_new_page(ws_bufpool *bp, ws_page_id *id, uint8_t **data) {
     fr->dirty = 1; /* must reach the file even if the caller writes nothing */
     fr->ref = 1;
     table_insert(bp, new_id, (int32_t)f);
+    bp->pinned++;
     *id = new_id;
     *data = frame_data(bp, f);
     return WS_OK;
@@ -201,11 +206,17 @@ ws_status ws_bp_unpin(ws_bufpool *bp, ws_page_id id, int dirty) {
     if (f < 0 || bp->frames[f].pin == 0) {
         return WS_ERR_ARG;
     }
-    bp->frames[f].pin--;
+    if (--bp->frames[f].pin == 0) {
+        bp->pinned--;
+    }
     if (dirty) {
         bp->frames[f].dirty = 1;
     }
     return WS_OK;
+}
+
+size_t ws_bp_unpinned_frames(const ws_bufpool *bp) {
+    return bp->nframes - bp->pinned;
 }
 
 ws_status ws_bp_flush_all(ws_bufpool *bp) {

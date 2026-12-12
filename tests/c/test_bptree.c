@@ -317,6 +317,62 @@ static void test_checker_detects_corruption(void) {
     free(k);
 }
 
+/*
+ * With fewer than two unpinned frames an insert must fail before it changes
+ * anything, even when the caller has pinned the very leaf the key goes to.
+ * That pinned leaf is a cache hit, so without the up-front check its split
+ * would succeed and the parent's split would then run out of frames, leaving
+ * the new leaf without a separator in its parent.
+ */
+static void pin_until_one_frame_left(fixture *f, ws_page_id first, ws_page_id *pinned, size_t *n) {
+    uint8_t *page;
+    *n = 0;
+    TEST_ASSERT_EQUAL_INT(WS_OK, ws_bp_fetch(&f->bp, first, &page));
+    pinned[(*n)++] = first;
+    for (ws_page_id id = 1; ws_bp_unpinned_frames(&f->bp) > 1; id++) {
+        if (id != first) {
+            TEST_ASSERT_EQUAL_INT(WS_OK, ws_bp_fetch(&f->bp, id, &page));
+            pinned[(*n)++] = id;
+        }
+    }
+}
+
+static void test_full_pool_leaves_tree_unchanged(void) {
+    enum { FRAMES = 6, N = 300, MORE = 200 };
+    fixture f;
+    open_fixture(&f, FRAMES, 3, 3);
+    ws_key *k = make_keys(N + MORE, ORDER_APPEND, 0);
+    insert_all(&f, k, N, N);
+
+    uint64_t count;
+    ws_page_id pinned[FRAMES];
+    size_t npinned;
+    for (size_t i = N; i < N + MORE; i++) {
+        /* Pin the leaf that will receive k[i], then other pages, until one
+         * frame is left unpinned. */
+        ws_bpt_cursor c;
+        TEST_ASSERT_EQUAL_INT(WS_OK, ws_bpt_seek_le(&f.tree, k[i], &c));
+        TEST_ASSERT_TRUE(c.valid);
+        pin_until_one_frame_left(&f, c.leaf, pinned, &npinned);
+
+        ws_leaf_entry e = entry_for(k[i]);
+        TEST_ASSERT_EQUAL_INT(WS_ERR_POOL_FULL, ws_bpt_insert(&f.tree, &e));
+        TEST_ASSERT_EQUAL_INT(WS_OK, ws_bpt_check(&f.tree, &count));
+        TEST_ASSERT_EQUAL_UINT64(i, count);
+
+        /* With the pins released the same insert succeeds, splits included. */
+        while (npinned > 0) {
+            TEST_ASSERT_EQUAL_INT(WS_OK, ws_bp_unpin(&f.bp, pinned[--npinned], 0));
+        }
+        TEST_ASSERT_EQUAL_size_t(FRAMES, ws_bp_unpinned_frames(&f.bp));
+        TEST_ASSERT_EQUAL_INT(WS_OK, ws_bpt_insert(&f.tree, &e));
+        TEST_ASSERT_EQUAL_INT(WS_OK, ws_bpt_check(&f.tree, &count));
+        TEST_ASSERT_EQUAL_UINT64(i + 1, count);
+    }
+    close_fixture(&f);
+    free(k);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_empty_tree);
@@ -327,5 +383,6 @@ int main(void) {
     RUN_TEST(test_full_size_nodes_100k);
     RUN_TEST(test_tree_survives_reopen);
     RUN_TEST(test_checker_detects_corruption);
+    RUN_TEST(test_full_pool_leaves_tree_unchanged);
     return UNITY_END();
 }

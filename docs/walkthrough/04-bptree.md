@@ -37,9 +37,16 @@ A search for 27 starts at the root: 27 < 30, so go left; the last key ≤ 27 in 
 
 Search and insert read one page per level: O(log_F n) page accesses, with fan-out F ≈ 200–500. Inserts split at most one node per level.
 
+## Failing safely
+
+An insert walks down without holding pins, then splits from the leaf upwards. At each level it pins at most two pages (the node being split and its new sibling) and releases both before moving up. So it first checks that at least two buffer-pool frames are free and otherwise returns `WS_ERR_POOL_FULL` with the tree untouched. Without that check, a caller that had pinned the target leaf could see the leaf split succeed and the parent's split fail, leaving a leaf that its parent does not know about; `test_full_pool_leaves_tree_unchanged` reproduces exactly that and fails if the check is removed.
+
+An I/O error in the middle of a split can still leave the tree inconsistent, because there is no write-ahead log. The database layer then stops writing (see the next walkthrough).
+
 ## How it is tested
 
 - With tiny nodes (3 to 6 entries) the tree grows many levels with few keys; the checker runs after **every** insert in trees of 3,000 keys, inserted in random, time-ordered (append) and descending order, with several seeds, and also with a buffer pool of only 2 frames.
 - With full-size nodes, trees of 100,000 keys are checked every 997 inserts and at the end (checking after every insert would take hours).
 - For every tree, a full scan must equal the sorted list of keys, and 20,000 random `seek_le`/`seek_ge` queries must match a binary search on that list.
 - Corrupting a leaf on purpose (swapping two keys, breaking the chain) must be detected.
+- With the target leaf pinned and one frame left, 200 inserts must each fail with `WS_ERR_POOL_FULL` and leave a tree that passes the checker, then succeed once the pins are released.
